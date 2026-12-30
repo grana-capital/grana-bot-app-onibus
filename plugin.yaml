@@ -1,0 +1,14 @@
+name: app-onibus
+version: 0.1.0
+description: "Saiba quando o ônibus passa no seu ponto, no Rio, e receba um aviso antes."
+author: Grana Capital
+kind: standalone
+provides_tools:
+  - bus_status
+  - bus_arrivals
+  - bus_lines
+  - bus_stops
+  - bus_alert
+  - bus_cancel_alert
+  - bus_save_stop
+  - bus_forget_stop

@@ -1,0 +1,72 @@
+<style>
+.on-g{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,320px),1fr));gap:14px;margin:16px 0}
+.on-c{display:flex;flex-direction:column;align-items:flex-start;background:var(--bg2);border:1px solid var(--line);border-radius:var(--rCartao);padding:14px 16px;margin:0;min-width:0}
+.on-c.aberto{grid-column:1/-1}
+.on-c h2{font-size:1rem;margin:0;font-weight:650;overflow-wrap:anywhere}
+.on-n{color:var(--dim);font-size:.88rem;margin:0;overflow-wrap:anywhere}
+.on-big{font-family:var(--font-display);font-size:1.5rem;font-weight:650;margin:10px 0 2px;color:var(--ink)}
+.on-big small{font-family:inherit;font-size:.88rem;font-weight:550;color:var(--dim)}
+.on-c .on-b{margin-top:auto;padding-top:12px}
+.on-c button{min-height:44px;padding:0 16px;font:inherit;font-weight:600;color:inherit;background:transparent;border:1px solid var(--dim);border-radius:999px;cursor:pointer}
+.on-c button:focus-visible{outline:2px solid currentColor;outline-offset:2px}
+.on-m{margin-top:12px;width:100%}.on-m svg{display:block;width:100%;height:auto;border-radius:12px;background:var(--line)}
+.on-c ul.on-l{width:100%;list-style:none;margin:8px 0 0;padding:0}.on-c ul.on-l li{margin:0;padding:8px 0;border-top:1px solid var(--line)}.on-c ul.on-l li:first-child{border-top:0}
+</style>
+<h1>Ônibus</h1>
+<p class="on-n" id="topo">Lendo os seus pontos…</p>
+<div class="on-g" id="pontos"></div>
+<div id="avisos"></div>
+<p class="on-n" style="margin-top:16px">No chat, peça <b>“salva meu ponto do 583”</b> ou <b>“me avisa quando o 583 estiver a 10 min”</b>.</p>
+
+<script>
+const $=s=>document.querySelector(s), esc=s=>GB.esc(String(s==null?'':s)), nota=t=>'<p class="on-n">'+esc(t)+'</p>';
+let last='', tm=null, open=null, data={saved:[]}, turn=0;
+const id=v=>[v.line,v.stop_id,v.to].join('|');
+const big=v=>v.source==='live'?v.next[0].eta:v.source==='timetable'?v.next[0].time:'Sem previsão';
+const more=v=>v.next.slice(1).map(n=>v.source==='live'?n.eta:n.time).join(' · ');
+function draw(d){
+  data=d;
+  $('#topo').textContent=d.saved.length?'Previsão ao vivo quando há ônibus a caminho; senão, o horário programado.':'Você ainda não salvou nenhum ponto.';
+  if(open&&!d.saved.some(v=>id(v)===open)) open=null;
+  const old=$('#mapa'), kept=old&&old.dataset.de===open?old.innerHTML:'';
+  $('#pontos').innerHTML=d.saved.map((v,i)=>{const on=id(v)===open;
+    return '<section class="on-c'+(on?' aberto':'')+'"><h2>'+esc(v.name)+' · '+esc(v.line)+'</h2>'+nota('Para '+v.to+' · '+v.stop)
+      +'<p class="on-big">'+esc(big(v)[0].toUpperCase()+big(v).slice(1))+(v.source==='timetable'?' <small>programado</small>':v.source==='live'?' <small>ao vivo</small>':'')+'</p>'+nota(v.text)+(more(v)?nota((v.source==='live'?'Os seguintes, a partir de agora: ':'Os seguintes: ')+more(v)):'')
+      +(v.waiting_at_terminal?nota('Há ônibus parado no terminal, sem hora para sair.'):'')
+      +'<div class="on-b"><button type="button" data-i="'+i+'" id="on-b'+i+'" aria-expanded="'+on+'">'+(on?'Fechar mapa':'Ver no mapa')+'</button></div>'
+      +(on?'<div class="on-m" id="mapa" data-de="'+esc(open)+'">'+(kept||nota('Lendo o mapa…'))+'</div>':'')+'</section>'}).join('');
+  $('#avisos').innerHTML=d.alerts.length?'<section class="on-c"><h2>Avisos ligados</h2><ul class="on-l">'+d.alerts.map(a=>'<li>'+esc(a.line)+' para '+esc(a.to)+nota('A '+a.minutes+' min de '+a.stop+', até '+a.until)+'</li>').join('')+'</ul></section>':'';
+  document.querySelectorAll('#pontos button').forEach(b=>b.onclick=()=>{const k=id(data.saved[+b.dataset.i]), n=b.id; open=open===k?null:k; draw(data); const x=document.getElementById(n); if(x) x.focus({preventScroll:true}); map()});
+}
+function svg(m){
+  const p=(a,r,c)=>'<circle cx="'+a[0]+'" cy="'+a[1]+'" r="'+r+'" fill="'+c+'" stroke="#fff" stroke-width="3"/>';
+  // Each label goes where it covers no dot and no other label: above, below, right or left of its dot.
+  const dots=[m.stop.at,...m.buses.map(b=>b.at)], used=[];
+  const hit=(r,q)=>r[0]<q[0]+q[2]&&q[0]<r[0]+r[2]&&r[1]<q[1]+q[3]&&q[1]<r[1]+r[3];
+  const t=(a,s)=>{const w=s.length*7.4+18, h=24, all=[[a[0]-w/2,a[1]-h-14],[a[0]-w/2,a[1]+14],[a[0]+15,a[1]-h/2],[a[0]-w-15,a[1]-h/2],[a[0]+13,a[1]-h-10],[a[0]-w-13,a[1]+10]].map(([x,y])=>[x,y,w,h])
+      .filter(r=>r[0]>=3&&r[1]>=3&&r[0]+w<=m.width-3&&r[1]+h<=m.height-3);
+    const r=all.find(r=>!used.some(q=>hit(r,q))&&!dots.some(d=>hit(r,[d[0]-11,d[1]-11,22,22]))); if(!r) return '';
+    used.push(r);
+    return '<rect x="'+r[0]+'" y="'+r[1]+'" width="'+w+'" height="24" rx="12" fill="#1d1d1f"/><text x="'+(r[0]+w/2)+'" y="'+(r[1]+17)+'" text-anchor="middle" font-size="13" font-weight="600" fill="#fff">'+esc(s)+'</text>'};
+  return '<svg viewBox="0 0 '+m.width+' '+m.height+'" style="max-width:'+m.width+'px" role="img" aria-label="'+esc('Mapa do ponto '+m.stop.name+' com '+m.buses.length+' ônibus a caminho')+'">'
+    +m.tiles.map(i=>'<image x="'+i.x+'" y="'+i.y+'" width="256.5" height="256.5" href="'+i.src+'"/>').join('')
+    +'<polyline points="'+m.path.map(a=>a.join(',')).join(' ')+'" fill="none" stroke="#0b57d0" stroke-width="5" stroke-opacity=".7" stroke-linejoin="round"/>'
+    +p(m.stop.at,9,'#c5221f')+m.buses.map(b=>p(b.at,9,'#137333')).join('')+t(m.stop.at,'Seu ponto')+m.buses.map(b=>t(b.at,b.eta)).join('')+'</svg>'
+    +nota((m.buses.length?'':'Nenhum ônibus ao vivo a caminho. ')+(m.map_failed?'Parte do mapa não carregou. ':'')+'Mapa © OpenStreetMap.');
+}
+async function map(){
+  const v=data.saved.find(x=>id(x)===open); if(!v) return;
+  const n=++turn, m=await GB.dados('servico',{nome:'map',line:v.line,stop_id:v.stop_id,to:v.to,width:Math.round(($('#mapa')||document.body).clientWidth)}).catch(()=>null), e=$('#mapa');
+  if(n!==turn||!e||e.dataset.de!==id(v)) return;
+  e.innerHTML=!m||m.error?nota((m&&m.error||{}).message||'Não consegui ler o mapa agora.'):svg(m);
+}
+// Read again every 30 s only while on screen: hidden, it must not keep the machine awake.
+const again=()=>{clearTimeout(tm); tm=setTimeout(()=>{if(GB.visivel()) read()},30000)};
+const load=()=>GB.dados('servico',{nome:'summary'}).then(d=>{again(); if(!d||d.error) throw new Error('app'); return d},e=>{again(); throw e});
+const show=d=>{last=JSON.stringify(d); draw(d); map()};
+// An old arrival time is worse than none.
+function fail(){last=''; open=null; $('#topo').textContent='Não consegui falar com o app agora. Tento de novo em instantes.'; $('#pontos').innerHTML=''; $('#avisos').innerHTML=''}
+const read=()=>load().then(show,fail);
+GB.aoMostrar(async()=>{const d=await load(); return JSON.stringify(d)===last?null:()=>show(d)},{falhou:fail});
+read();
+</script>
