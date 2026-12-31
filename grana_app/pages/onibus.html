@@ -56,13 +56,13 @@ function svg(m){
 }
 async function map(){
   const v=data.saved.find(x=>id(x)===open); if(!v) return;
-  const n=++turn, m=await GB.dados('servico',{nome:'map',line:v.line,stop_id:v.stop_id,to:v.to,width:Math.round(($('#mapa')||document.body).clientWidth)}).catch(()=>null), e=$('#mapa');
+  const n=++turn, m=await GB.servico('map',{line:v.line,stop_id:v.stop_id,to:v.to,width:Math.round(($('#mapa')||document.body).clientWidth)}).catch(()=>null), e=$('#mapa');
   if(n!==turn||!e||e.dataset.de!==id(v)) return;
   e.innerHTML=!m||m.error?nota((m&&m.error||{}).message||'Não consegui ler o mapa agora.'):svg(m);
 }
 // Read again every 30 s only while on screen: hidden, it must not keep the machine awake.
 const again=()=>{clearTimeout(tm); tm=setTimeout(()=>{if(GB.visivel()) read()},30000)};
-const load=()=>GB.dados('servico',{nome:'summary'}).then(d=>{again(); if(!d||d.error) throw new Error('app'); return d},e=>{again(); throw e});
+const load=()=>GB.servico('summary').then(d=>{again(); if(!d||d.error) throw new Error('app'); return d},e=>{again(); throw e});
 const show=d=>{last=JSON.stringify(d); draw(d); map()};
 // An old arrival time is worse than none.
 function fail(){last=''; open=null; $('#topo').textContent='Não consegui falar com o app agora. Tento de novo em instantes.'; $('#pontos').innerHTML=''; $('#avisos').innerHTML=''}

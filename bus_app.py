@@ -13,7 +13,7 @@ from pathlib import Path
 
 from . import eta, geo
 from .bus_api import AGENT, Api, BusError
-from .store import Store, write_private
+from grana_kit import Store, write_private
 
 NEAR_M = 800                 # farther than this is not "the stop near you"
 MAX_SAVED, MAX_ALERTS = 12, 5

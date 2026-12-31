@@ -7,12 +7,12 @@ from pathlib import Path
 
 from .bus_api import API, Api, BusError
 from .bus_app import TILES, Bus
-from .grana_app import bridge
+import grana_kit
 
 logger = logging.getLogger(__name__)
 HERE = Path(__file__).parent
-DATA = Path(bridge.HOME) / "app-data" / "onibus"
-BUS = Bus(DATA, Api(DATA / "cache", os.environ.get("ONIBUS_API", API)), say=bridge.say, wake=bridge.keep_awake,
+DATA = Path(grana_kit.HOME) / "app-data" / "onibus"
+BUS = Bus(DATA, Api(DATA / "cache", os.environ.get("ONIBUS_API", API)), say=grana_kit.say, wake=grana_kit.keep_awake,
           tiles=os.environ.get("ONIBUS_TILES", TILES), log=lambda **k: logger.info("%s", json.dumps(k, ensure_ascii=False, default=str)))
 
 

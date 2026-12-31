@@ -11,7 +11,7 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 
-from .store import write_private
+from grana_kit import write_private
 
 API = "https://api.lavemoonibus.com.br"
 AGENT = "grana-bot-app-onibus (+https://github.com/grana-capital/grana-bot-app-onibus)"
