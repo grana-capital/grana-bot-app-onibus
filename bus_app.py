@@ -44,9 +44,9 @@ def words(t: str) -> list:
 class Bus:
     POLL = 25                # seconds; the tests shorten it
 
-    def __init__(self, base: Path, api: Api, *, log=lambda **k: None, search=geo.search, tiles: str = TILES):
+    def __init__(self, base: Path, api: Api, *, log=lambda **k: None, search=geo.search, tiles: str = TILES, say=None):
         self.base, self.api, self.log, self.search, self.tiles = Path(base), api, log, search, tiles
-        self.saved, self.follow = Store(self.base / "saved.json"), Follow(self.base / "following.json", self._look, log=log)
+        self.saved, self.follow = Store(self.base / "saved.json"), Follow(self.base / "following.json", self._look, log=log, say=say)
         self._alert_lock = threading.Lock()
 
     # -- finding the stop -----------------------------------------------------------------------------

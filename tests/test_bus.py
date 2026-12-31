@@ -242,6 +242,7 @@ new.cancel_alert()
 
 
 class Ctx:
+    rpc = {}
     tools = {}
 
     def register_tool(self, name, handler, **k):
@@ -250,12 +251,15 @@ class Ctx:
     def register_skill(self, *a):
         pass
 
+    def register_rpc(self, name, fn):
+        self.rpc[name] = fn
+
 
 print("6) ferramentas")
 P.register(Ctx())
 ok("oito ferramentas, e o estado traz as regras", len(Ctx.tools) == 8 and "ao vivo ou horário programado" in json.loads(Ctx.tools["bus_status"]({}, task_id="x"))["rules"])
 ok("erro vira resposta", json.loads(Ctx.tools["bus_arrivals"]({"line": "100", "place": "x"}))["error"]["error"] == "unreachable")
-ok("a página lê o resumo vazio", P.SERVICES["summary"]({})["saved"] == [])
+ok("a página lê o resumo vazio", P.RPC["summary"]({})["saved"] == [])
 
 print(f"\n{PASSED} ok, {len(FAILED)} falhas", FAILED or "", flush=True)
 os._exit(1 if FAILED else 0)

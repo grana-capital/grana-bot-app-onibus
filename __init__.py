@@ -1,4 +1,4 @@
-"""Bus app: the bot's tools, and SERVICES, which Grana Bot calls for the page. Nothing here acts outside the machine."""
+"""Bus app: the bot's tools, and RPC, which Grana Bot calls for the page. Nothing here acts outside the machine."""
 import json
 import logging
 import os
@@ -10,9 +10,10 @@ import grana_kit
 
 logger = logging.getLogger(__name__)
 HERE = Path(__file__).parent
-DATA = Path(grana_kit.HOME) / "app-data" / "onibus"
+APP = grana_kit.app(__file__)
+DATA = APP.data
 BUS = Bus(DATA, Api(DATA / "cache", os.environ.get("ONIBUS_API", API)),
-          tiles=os.environ.get("ONIBUS_TILES", TILES), log=lambda **k: logger.info("%s", json.dumps(k, ensure_ascii=False, default=str)))
+          tiles=os.environ.get("ONIBUS_TILES", TILES), say=APP.say, log=lambda **k: logger.info("%s", json.dumps(k, ensure_ascii=False, default=str)))
 
 
 def _safe(fn):
@@ -23,8 +24,8 @@ def _safe(fn):
         return {"error": e.view()}
 
 
-SERVICES = {
-    "leave_warning": lambda p: {"text": BUS.leave_warning()},
+RPC = {
+    "grana.leave_warning": lambda p: {"text": BUS.leave_warning()},
     "summary": lambda p: _safe(BUS.summary),
     "map": lambda p: _safe(lambda: BUS.map(str(p.get("line") or ""), str(p.get("stop_id") or ""), str(p.get("to") or ""), p.get("width"))),
 }
@@ -65,6 +66,8 @@ _TOOLS = [
 
 
 def register(ctx):
+    for name, fn in RPC.items():
+        ctx.register_rpc(name, lambda p, _fn=fn, **kw: _fn(p))
     ctx.register_skill("onibus", HERE / "skills" / "onibus" / "SKILL.md",
                        "Use quando o usuário fala de ônibus, BRT, linha, ponto ou quando o ônibus passa, no Rio.")
     for name, desc, params, fn, emoji in _TOOLS:

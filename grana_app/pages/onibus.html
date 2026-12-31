@@ -16,7 +16,7 @@
 <p class="on-n" id="topo">Lendo os seus pontos…</p>
 <div class="on-g" id="pontos"></div>
 <div id="avisos"></div>
-<p class="on-n" style="margin-top:16px">No chat, peça <b>“salva meu ponto do 583”</b> ou <b>“me avisa quando o 583 estiver a 10 min”</b>.</p>
+<p style="margin-top:16px;display:flex;flex-wrap:wrap;gap:8px"><button type="button" class="btn pri" id="salvar">Salvar um ponto</button><button type="button" class="btn" id="avisar">Criar um aviso</button></p>
 
 <script>
 const $=s=>document.querySelector(s), esc=s=>GB.esc(String(s==null?'':s)), nota=t=>'<p class="on-n">'+esc(t)+'</p>';
@@ -63,9 +63,11 @@ async function map(){
 // Read again every 30 s only while on screen: hidden, it must not keep the machine awake.
 const again=()=>{clearTimeout(tm); tm=setTimeout(()=>{if(GB.visivel()) read()},30000)};
 const load=()=>GB.servico('summary').then(d=>{again(); if(!d||d.error) throw new Error('app'); return d},e=>{again(); throw e});
-const show=d=>{last=JSON.stringify(d); draw(d); map()};
+const show=d=>{last=JSON.stringify(d); draw(d); map(); GB.contexto(d)};
+$('#salvar').onclick=()=>GB.pedir('Salva o meu ponto da linha ');
+$('#avisar').onclick=()=>GB.pedir('Me avisa quando estiver a 10 minutos do meu ponto o ônibus da linha ');
 // An old arrival time is worse than none.
-function fail(){last=''; open=null; $('#topo').textContent='Não consegui falar com o app agora. Tento de novo em instantes.'; $('#pontos').innerHTML=''; $('#avisos').innerHTML=''}
+function fail(){last=''; open=null; GB.contexto({erro:'a página não conseguiu falar com o app'}); $('#topo').textContent='Não consegui falar com o app agora. Tento de novo em instantes.'; $('#pontos').innerHTML=''; $('#avisos').innerHTML=''}
 const read=()=>load().then(show,fail);
 GB.aoMostrar(async()=>{const d=await load(); return JSON.stringify(d)===last?null:()=>show(d)},{falhou:fail});
 read();
