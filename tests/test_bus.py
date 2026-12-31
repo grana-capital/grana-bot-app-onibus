@@ -74,7 +74,7 @@ def wait(cond, s=5):
 def err(fn):
     try:
         fn()
-    except BA.BusError as e:
+    except BA.AppError as e:
         return e.code
     return ""
 
@@ -258,8 +258,8 @@ class Ctx:
 print("6) ferramentas")
 P.register(Ctx())
 ok("oito ferramentas, e o estado traz as regras", len(Ctx.tools) == 8 and "ao vivo ou horário programado" in json.loads(Ctx.tools["bus_status"]({}, task_id="x"))["rules"])
-ok("erro vira resposta", json.loads(Ctx.tools["bus_arrivals"]({"line": "100", "place": "x"}))["error"]["error"] == "unreachable")
-ok("a página lê o resumo vazio", P.RPC["summary"]({})["saved"] == [])
+ok("erro vira resposta", json.loads(Ctx.tools["bus_arrivals"]({"line": "100", "place": "x"}))["error"]["code"] == "unreachable")
+ok("a página lê o resumo vazio", P.app.services["summary"]()["saved"] == [])
 
 print(f"\n{PASSED} ok, {len(FAILED)} falhas", FAILED or "", flush=True)
 os._exit(1 if FAILED else 0)

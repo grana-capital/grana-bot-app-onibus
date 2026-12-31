@@ -1,5 +1,5 @@
 name: app-onibus
-version: 0.2.0
+version: 0.3.0
 description: "Saiba quando o ônibus passa no seu ponto, no Rio, e receba um aviso antes."
 author: Grana Capital
 kind: standalone

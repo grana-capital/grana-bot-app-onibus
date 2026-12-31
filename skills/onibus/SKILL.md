@@ -1,6 +1,6 @@
 ---
 name: onibus
-description: Dizer quando o ônibus passa num ponto do Rio, salvar pontos e avisar antes de ele chegar.
+description: Use quando o usuário fala de ônibus, BRT, linha, ponto ou quando o ônibus passa, no Rio.
 ---
 
 # Ônibus

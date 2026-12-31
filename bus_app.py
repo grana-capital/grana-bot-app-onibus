@@ -12,8 +12,8 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from . import eta, geo
-from .bus_api import AGENT, Api, BusError
-from grana_kit import Follow, Store, write_private
+from .bus_api import AGENT, Api
+from grana_kit import AppError, Follow, Store, write_private
 
 NEAR_M = 800                 # farther than this is not "the stop near you"
 MAX_SAVED, MAX_ALERTS = 12, 5
@@ -65,7 +65,7 @@ class Bus:
         t = geo.plain(to)
         hits = [w for w in route["ways"] if t in geo.plain(w["to"]) or geo.plain(w["to"]) in t]
         if not hits:
-            raise BusError("way_not_found", f"A linha {route['line']} não tem esse sentido. Pergunte qual.", ways=[w["to"] for w in route["ways"]])
+            raise AppError("way_not_found", f"A linha {route['line']} não tem esse sentido. Pergunte qual.", ways=[w["to"] for w in route["ways"]])
         return hits
 
     def find(self, line: str, place: str, to: str = "") -> list:
@@ -76,7 +76,7 @@ class Bus:
         route = self.api.route(line)
         ways, place = self._ways_to(route, to), " ".join(str(place or "").split())
         if not place:
-            raise BusError("missing", "Falta o ponto: nome do ponto, rua com número ou a localização.")
+            raise AppError("missing", "Falta o ponto: nome do ponto, rua com número ou a localização.")
         point = None
         if m := re.fullmatch(r"(-?\d+\.\d+)\s*,\s*(-?\d+\.\d+)\s*(?:\|.*)?", place):
             point = {"lat": float(m[1]), "lng": float(m[2])}
@@ -94,22 +94,22 @@ class Bus:
                 elif hits:
                     out.append((w, hits[0], None))
             if many:
-                raise BusError("stop_ambiguous", f"A linha {route['line']} tem mais de um ponto com esse nome. Pergunte qual e repita com o stop_id.",
+                raise AppError("stop_ambiguous", f"A linha {route['line']} tem mais de um ponto com esse nome. Pergunte qual e repita com o stop_id.",
                                choices=many[:8])
             if out:
                 return out
             try:
                 found = [c for c in self.search(place) if c["exact"]]
             except OSError:
-                raise BusError("search_failed", "A busca de endereços não respondeu agora. Tente de novo em instantes.") from None
+                raise AppError("search_failed", "A busca de endereços não respondeu agora. Tente de novo em instantes.") from None
             if not found:
-                raise BusError("place_vague", f"Não achei “{place}”. Peça o nome do ponto, a rua com número ou a localização.")
+                raise AppError("place_vague", f"Não achei “{place}”. Peça o nome do ponto, a rua com número ou a localização.")
             if any(geo.meters(c, found[0]) > geo.SAME_M for c in found[1:]):
                 spots = []
                 for c in found:
                     if all(geo.meters(c, p) > geo.SAME_M for p in spots):
                         spots.append(c)
-                raise BusError("place_ambiguous", f"Há mais de um lugar para “{place}”. Pergunte qual e repita com o point.",
+                raise AppError("place_ambiguous", f"Há mais de um lugar para “{place}”. Pergunte qual e repita com o point.",
                                choices=[{"name": p["name"], "point": f"{p['lat']:.6f},{p['lng']:.6f}"} for p in spots[:4]])
             point = found[0]
         out = []
@@ -119,7 +119,7 @@ class Bus:
             if d <= NEAR_M:
                 out.append((w, i, round(d)))
         if not out:
-            raise BusError("no_stop_near", f"A linha {route['line']} não tem ponto a menos de {NEAR_M} m daí.")
+            raise AppError("no_stop_near", f"A linha {route['line']} não tem ponto a menos de {NEAR_M} m daí.")
         return out
 
     # -- arrivals -------------------------------------------------------------------------------------
@@ -129,7 +129,7 @@ class Bus:
         out = {"line": line, "to": way["to"], "stop": stop["name"], "stop_id": stop["id"], "source": "none", "next": []}
         try:
             buses = eta.live(way, i, self.api.gps([line]), line, now)
-        except BusError:
+        except AppError:
             buses, out["live_failed"] = [], True
         moving = [b for b in buses if not b["at_start"]]
         if moving:
@@ -140,7 +140,7 @@ class Bus:
         if not moving:
             try:
                 rows = [r for r in self.api.timetable(stop["id"], [line]) if r["line"] == line]
-            except BusError:
+            except AppError:
                 rows, out["timetable_failed"] = [], True
             rows = [r for r in rows if geo.plain(r["to"]) == geo.plain(way["to"])] or (rows if len(rows) == 1 else [])
             at = sorted(t for r in rows for t in r["at"] if t >= now - 30)
@@ -179,7 +179,7 @@ class Bus:
             if not hit:
                 return {**head, "source": "none", "next": [], "text": "Este ponto saiu do trajeto da linha. Salve de novo."}
             return {**self._arrivals(v["line"], *hit), **head}
-        except BusError as e:
+        except AppError as e:
             return {**head, "source": "none", "next": [], "text": e.message}
 
     def lines(self, text: str) -> dict:
@@ -197,10 +197,10 @@ class Bus:
     def save(self, name: str, line: str, place: str, to: str = "") -> dict:
         name = " ".join(str(name or "").split())[:40]
         if not name:
-            raise BusError("missing", "Falta o nome, por exemplo “casa”.")
+            raise AppError("missing", "Falta o nome, por exemplo “casa”.")
         found = self.find(line, place, to)
         if len(found) > 1:
-            raise BusError("way_needed", "Essa linha passa nos dois sentidos perto daí. Pergunte para onde a pessoa vai.",
+            raise AppError("way_needed", "Essa linha passa nos dois sentidos perto daí. Pergunte para onde a pessoa vai.",
                            ways=[{"to": w["to"], "stop": w["stops"][i]["name"]} for w, i, _ in found])
         w, i, _ = found[0]
         s, code = w["stops"][i], str(line).strip().upper()
@@ -213,7 +213,7 @@ class Bus:
             d[key] = item
             return True
         if not self.saved.update(fn):
-            raise BusError("too_many", f"Já há {MAX_SAVED} pontos salvos. Apague um antes.")
+            raise AppError("too_many", f"Já há {MAX_SAVED} pontos salvos. Apague um antes.")
         return {"saved": {k: item[k] for k in ("name", "line", "to", "stop")}}
 
     def forget(self, name: str, line: str = "") -> dict:
@@ -233,23 +233,23 @@ class Bus:
         except ValueError:
             m = 0
         if not 1 <= m <= 60:
-            raise BusError("minutes", "Escolha de 1 a 60 minutos de antecedência.")
+            raise AppError("minutes", "Escolha de 1 a 60 minutos de antecedência.")
         key = geo.plain(" ".join(str(place or "").split()))
         mine = [v for v in self.saved.read().values() if geo.plain(v["name"]) == key and (not str(line).strip() or v["line"] == str(line).strip().upper())]
         if len(mine) > 1:
-            raise BusError("line_needed", "Há mais de uma linha salva com esse nome. Pergunte qual.", lines=[v["line"] for v in mine])
+            raise AppError("line_needed", "Há mais de uma linha salva com esse nome. Pergunte qual.", lines=[v["line"] for v in mine])
         if mine:
             code, stop_id, way_to = mine[0]["line"], mine[0]["stop_id"], mine[0]["to"]
         else:
             found = self.find(line, place, to)
             if len(found) > 1:
-                raise BusError("way_needed", "Essa linha passa nos dois sentidos perto daí. Pergunte para onde a pessoa vai.",
+                raise AppError("way_needed", "Essa linha passa nos dois sentidos perto daí. Pergunte para onde a pessoa vai.",
                                ways=[{"to": w["to"], "stop": w["stops"][i]["name"]} for w, i, _ in found])
             w, i, _ = found[0]
             code, stop_id, way_to = str(line).strip().upper(), w["stops"][i]["id"], w["to"]
         hit = self._way(self.api.route(code), stop_id, way_to)
         if not hit:
-            raise BusError("stop_not_found", "Este ponto saiu do trajeto da linha. Procure o ponto de novo.")
+            raise AppError("stop_not_found", "Este ponto saiu do trajeto da linha. Procure o ponto de novo.")
         w, i = hit
         # a bus already closer than asked is told now; the alert is about the next one
         near = [b for b in eta.live(w, i, self.api.gps([code]), code) if not b["at_start"] and b["secs"] <= m * 60]
@@ -258,7 +258,7 @@ class Bus:
         aid = secrets.token_hex(4)
         with self._alert_lock:
             if len(self.follow.jobs()) >= MAX_ALERTS:
-                raise BusError("too_many", f"Já há {MAX_ALERTS} avisos ligados. Cancele um antes.")
+                raise AppError("too_many", f"Já há {MAX_ALERTS} avisos ligados. Cancele um antes.")
             self.follow.start(aid, **a)
         return {"alert_id": aid, "line": code, "to": way_to, "stop": a["stop"], "minutes": m, "until": clock(a["until"]),
                 **({"already_near": [when(b["secs"]) for b in near], "notice": "Este já está mais perto que o pedido; o aviso vale para o próximo."} if near else {})}
@@ -275,7 +275,7 @@ class Bus:
         try:
             gps = self.api.gps([a["line"]])
             hit = self._way(self.api.route(a["line"]), a["stop_id"], a["to"])
-        except BusError:
+        except AppError:
             gps, hit = [], None
         buses = [b for b in eta.live(*hit, gps, a["line"]) if not b["at_start"] and b["vehicle"] not in a["skip"]] if hit else []
         if buses and buses[0]["secs"] <= a["min"] * 60:
@@ -303,7 +303,7 @@ class Bus:
         code = str(line).strip().upper()
         hit = self._way(self.api.route(code), stop_id, to)
         if not hit:
-            raise BusError("stop_not_found", "Este ponto saiu do trajeto da linha.")
+            raise AppError("stop_not_found", "Este ponto saiu do trajeto da linha.")
         w, i = hit
         stop = w["stops"][i]
         buses = [b for b in eta.live(w, i, self.api.gps([code]), code) if isinstance(b["lat"], (int, float)) and isinstance(b["lng"], (int, float))][:4]

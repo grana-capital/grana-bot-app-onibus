@@ -11,23 +11,12 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 
-from grana_kit import write_private
+from grana_kit import AppError, write_private
 
 API = "https://api.lavemoonibus.com.br"
 AGENT = "grana-bot-app-onibus (+https://github.com/grana-capital/grana-bot-app-onibus)"
 REGION = "rj"
 LINES_TTL, ROUTE_TTL, GPS_TTL = 86_400, 6 * 3600, 10
-
-
-class BusError(Exception):
-    """code for the log and the bot; message for the person; extra for the bot."""
-
-    def __init__(self, code: str, message: str, **extra):
-        super().__init__(code)
-        self.code, self.message, self.extra = code, message, extra
-
-    def view(self) -> dict:
-        return {"error": self.code, "message": self.message, **self.extra}
 
 
 class Api:
@@ -45,9 +34,9 @@ class Api:
         except urllib.error.HTTPError as e:
             if e.code == 404:
                 return None
-            raise BusError("unreachable", "O serviço dos ônibus não respondeu agora. Tente de novo em instantes.") from None
+            raise AppError("unreachable", "O serviço dos ônibus não respondeu agora. Tente de novo em instantes.") from None
         except (OSError, ValueError, http.client.HTTPException):
-            raise BusError("unreachable", "O serviço dos ônibus não respondeu agora. Tente de novo em instantes.") from None
+            raise AppError("unreachable", "O serviço dos ônibus não respondeu agora. Tente de novo em instantes.") from None
 
     def _cached(self, key: str, ttl: float, path: str, good, disk: bool = False):
         """Fresh from memory or disk; otherwise asks. When asking fails, what barely changes (disk) may be served old."""
@@ -66,8 +55,8 @@ class Api:
         try:
             v = self._get(path)
             if v is not None and not good(v):
-                raise BusError("unreadable", "O serviço dos ônibus respondeu de um jeito que eu não entendi.")
-        except BusError:
+                raise AppError("unreadable", "O serviço dos ônibus respondeu de um jeito que eu não entendi.")
+        except AppError:
             if disk and hit:
                 return hit[1]
             raise
@@ -91,11 +80,11 @@ class Api:
         """{line, name, ways: [{id, to, path, dists, stops: [{id, name, lat, lng, dist, secs}]}]}. secs: from the stop before; None if unknown."""
         code = str(line).strip().upper()
         if not re.fullmatch(r"[A-Z0-9][A-Z0-9 .-]{0,14}", code):
-            raise BusError("line_not_found", f"Não achei a linha {str(line)[:20]}.")
+            raise AppError("line_not_found", f"Não achei a linha {str(line)[:20]}.")
         r = self._cached("route-" + code, ROUTE_TTL, f"/api/v3/rota/{REGION}/{urllib.parse.quote(code)}",
                          lambda v: isinstance(v, dict) and isinstance((v.get("rota") or {}).get("shapes"), list), disk=True)
         if r is None or not r["rota"]["shapes"]:
-            raise BusError("line_not_found", f"Não achei a linha {code} no Rio.")
+            raise AppError("line_not_found", f"Não achei a linha {code} no Rio.")
         places = {s["stopId"]: s for b in r.get("stop") or [] for s in b.get("stops") or []}
         times = {t["shapeLineId"]: t.get("times") or [] for t in r.get("stopRealtime") or []}
         ways = []
@@ -115,7 +104,7 @@ class Api:
             if len(stops) > 1:
                 ways.append({"id": s["shapeLineId"], "to": s["headsign"], "path": s.get("line") or "", "dists": s.get("shapeDist") or [], "stops": stops})
         if not ways:
-            raise BusError("unreadable", "O serviço dos ônibus não mandou o trajeto dessa linha.")
+            raise AppError("unreadable", "O serviço dos ônibus não mandou o trajeto dessa linha.")
         return {"line": code, "name": r["rota"].get("longName") or "", "ways": ways}
 
     def gps(self, lines) -> list:
