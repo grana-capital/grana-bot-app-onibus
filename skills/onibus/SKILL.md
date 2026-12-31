@@ -24,7 +24,7 @@ O que pode voltar:
 - `no_stop_near`: diga que a linha não para perto dali.
 
 ## Avisar
-`bus_alert` avisa uma vez, na conversa e no WhatsApp, e vale por até 2 horas. Não crie lembrete nem tarefa para isso e não consulte em laço.
+`bus_alert` avisa uma vez, na conversa e no canal de avisos que a pessoa escolheu, e vale por até 2 horas. Não crie lembrete nem tarefa para isso e não consulte em laço.
 Se vier `already_near`, conte que esse ônibus já está mais perto e que o aviso vale para o próximo. O aviso só considera ônibus ao vivo.
 
 ## Salvar

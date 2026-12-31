@@ -13,12 +13,11 @@ from pathlib import Path
 
 from . import eta, geo
 from .bus_api import AGENT, Api, BusError
-from grana_kit import Store, write_private
+from grana_kit import Follow, Store, write_private
 
 NEAR_M = 800                 # farther than this is not "the stop near you"
 MAX_SAVED, MAX_ALERTS = 12, 5
 ALERT_FOR = 2 * 3600
-HEARTBEAT = 20
 TILES = "https://tile.openstreetmap.org"
 TILE_TTL = 30 * 86_400
 RIO = timezone(timedelta(hours=-3))
@@ -45,11 +44,10 @@ def words(t: str) -> list:
 class Bus:
     POLL = 25                # seconds; the tests shorten it
 
-    def __init__(self, base: Path, api: Api, *, say, wake, log=lambda **k: None, search=geo.search, tiles: str = TILES):
-        """say(text, cid="", whatsapp=False) -> {id}. wake() keeps the machine up for a minute."""
-        self.base, self.api, self.say, self.wake, self.log, self.search, self.tiles = Path(base), api, say, wake, log, search, tiles
-        self.saved, self.alerts, self.owner = Store(self.base / "saved.json"), Store(self.base / "alerts.json"), Store(self.base / "owner.json")
-        self._watch_lock = threading.Lock()
+    def __init__(self, base: Path, api: Api, *, log=lambda **k: None, search=geo.search, tiles: str = TILES):
+        self.base, self.api, self.log, self.search, self.tiles = Path(base), api, log, search, tiles
+        self.saved, self.follow = Store(self.base / "saved.json"), Follow(self.base / "following.json", self._look, log=log)
+        self._alert_lock = threading.Lock()
 
     # -- finding the stop -----------------------------------------------------------------------------
     @staticmethod
@@ -258,93 +256,37 @@ class Bus:
         a = {"line": code, "to": way_to, "stop": w["stops"][i]["name"], "stop_id": stop_id, "min": m, "created": time.time(),
              "until": time.time() + ALERT_FOR, "skip": [b["vehicle"] for b in near]}
         aid = secrets.token_hex(4)
-
-        def fn(d):
-            if len(d) >= MAX_ALERTS:
-                return False
-            d[aid] = a
-            return True
-        if not self.alerts.update(fn):
-            raise BusError("too_many", f"Já há {MAX_ALERTS} avisos ligados. Cancele um antes.")
-        self.watch()
+        with self._alert_lock:
+            if len(self.follow.jobs()) >= MAX_ALERTS:
+                raise BusError("too_many", f"Já há {MAX_ALERTS} avisos ligados. Cancele um antes.")
+            self.follow.start(aid, **a)
         return {"alert_id": aid, "line": code, "to": way_to, "stop": a["stop"], "minutes": m, "until": clock(a["until"]),
                 **({"already_near": [when(b["secs"]) for b in near], "notice": "Este já está mais perto que o pedido; o aviso vale para o próximo."} if near else {})}
 
     def cancel_alert(self, alert_id: str = "") -> dict:
-        def fn(d):
-            gone = [k for k in d if not alert_id or k == alert_id]
-            for k in gone:
-                del d[k]
-            return len(gone)
-        return {"cancelled": self.alerts.update(fn)}
+        return {"cancelled": sum(self.follow.stop(k) for k in self.follow.jobs() if not alert_id or k == alert_id)}
 
     def alert_list(self) -> list:
         return [{"alert_id": k, **{x: a[x] for x in ("line", "to", "stop")}, "minutes": a["min"], "until": clock(a["until"])}
-                for k, a in self.alerts.read().items()]
+                for k, a in self.follow.jobs().items()]
 
-    def watch(self) -> bool:
-        """One thread follows every alert. A new copy of the plugin takes over; the old one sees another owner and leaves."""
-        with self._watch_lock:
-            if not self.alerts.read():
-                return False
-            me = secrets.token_hex(6)
-            self.owner.update(lambda d: d.update(id=me))
-            threading.Thread(target=self._run, args=(me,), daemon=True, name="bus-alerts").start()
-            return True
-
-    def _run(self, me: str) -> None:
-        beat = 0.0
-        while True:
-            try:
-                if self.owner.read().get("id") != me or not self.alerts.read():
-                    return
-                if time.time() - beat >= HEARTBEAT:
-                    self.wake()
-                    beat = time.time()
-                self._check(me)
-            except Exception as e:           # one bad reading must not silence the alerts
-                self.log(event="bus_alert_error", reason=type(e).__name__)
-            end = time.time() + self.POLL
-            while time.time() < end:
-                time.sleep(min(HEARTBEAT, self.POLL, max(0.0, end - time.time())))
-                if time.time() - beat >= HEARTBEAT:
-                    try:
-                        self.wake()
-                    except OSError:
-                        pass
-                    beat = time.time()
-
-    def _check(self, me: str) -> None:
-        alerts = self.alerts.read()
+    def _look(self, a: dict, tell) -> float | None:
+        """One look at one alert (grana_kit.Follow): seconds until the next, or None when it is over."""
         try:
-            gps = self.api.gps({a["line"] for a in alerts.values()})
+            gps = self.api.gps([a["line"]])
+            hit = self._way(self.api.route(a["line"]), a["stop_id"], a["to"])
         except BusError:
-            gps = None
-        for k, a in alerts.items():
-            if time.time() > a["until"] + 600:       # could not be sent: do not hold the machine on forever
-                self.alerts.pop(k)
-                self.log(event="bus_alert_dropped")
-                continue
-            text = a.get("ready") or ""
-            if not text and gps is not None:
-                try:
-                    hit = self._way(self.api.route(a["line"]), a["stop_id"], a["to"])
-                except BusError:
-                    hit = None
-                buses = [b for b in eta.live(*hit, gps, a["line"]) if not b["at_start"] and b["vehicle"] not in a["skip"]] if hit else []
-                if buses and buses[0]["secs"] <= a["min"] * 60:
-                    b = buses[0]
-                    text = f"O {a['line']} para {a['to']} está a {when(b['secs'])} do ponto {a['stop']}." if minutes(b["secs"]) else \
-                        f"O {a['line']} para {a['to']} está chegando ao ponto {a['stop']}."
-            if not text and time.time() > a["until"]:
-                text = f"Parei de vigiar o {a['line']} no ponto {a['stop']}: em 2 horas não vi ônibus ao vivo a até {a['min']} min de lá."
-            if not text or self.owner.read().get("id") != me:
-                continue
-            # kept until it is sent; cancelled meanwhile means nothing to send
-            if not self.alerts.update(lambda d: d[k].update(ready=text) or True if k in d else False):
-                continue
-            self.say(text, whatsapp=True)
-            self.alerts.pop(k)
+            gps, hit = [], None
+        buses = [b for b in eta.live(*hit, gps, a["line"]) if not b["at_start"] and b["vehicle"] not in a["skip"]] if hit else []
+        if buses and buses[0]["secs"] <= a["min"] * 60:
+            b = buses[0]
+            tell(f"O {a['line']} para {a['to']} está a {when(b['secs'])} do ponto {a['stop']}." if minutes(b["secs"]) else
+                 f"O {a['line']} para {a['to']} está chegando ao ponto {a['stop']}.")
+            return None
+        if time.time() > a["until"]:
+            tell(f"Parei de vigiar o {a['line']} no ponto {a['stop']}: em 2 horas não vi ônibus ao vivo a até {a['min']} min de lá.")
+            return None
+        return self.POLL
 
     # -- page -----------------------------------------------------------------------------------------
     def summary(self) -> dict:

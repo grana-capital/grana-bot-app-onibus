@@ -4,7 +4,7 @@
  "category": "Transporte",
  "about": "Pergunte no chat, por exemplo “quando passa o 583 na Cupertino Durão?”. O Grana Smart responde com a previsão ao vivo ou, sem ônibus a caminho, com o horário programado, e sempre diz qual dos dois é. Você pode salvar seus pontos, ver os ônibus no mapa e pedir um aviso quando faltarem alguns minutos.",
  "access": [
-  "A sua conversa e o seu WhatsApp, só para os avisos que você pedir.",
+  "A sua conversa e o canal de avisos que você escolheu, só para os avisos que você pedir.",
   "Endereços que você digita vão para dois buscadores públicos, ArcGIS e OpenStreetMap. As linhas e os pontos que você consulta vão para o serviço Lá vem o ônibus, e o trecho do mapa vem do OpenStreetMap."
  ],
  "limits": "Só vale para o Rio de Janeiro, e não calcula rotas. A previsão é uma estimativa e depende do GPS dos ônibus. O caminho não é oficial e pode parar de funcionar.",

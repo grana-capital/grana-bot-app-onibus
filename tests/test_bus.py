@@ -21,6 +21,8 @@ BA, API, ETA = (sys.modules["app_onibus." + m] for m in ("bus_app", "bus_api", "
 import fake as FK  # noqa: E402
 
 API.GPS_TTL = 0
+KIT = P.grana_kit
+KIT.Follow.RETRY = KIT.Follow.BEAT = .05
 F, FAILED, PASSED, SAID, LOG, WAKES = FK.Fake(), [], 0, [], [], []
 SPOTS = {"Rua X, 10": [{"name": "Rua X, 10", "lat": -22.9201, "lng": -43.2, "exact": True}],
          "Longe": [{"name": "Longe", "lat": -22.5, "lng": -43.2, "exact": True}], "Vago": [{"name": "Vago", "lat": -22.92, "lng": -43.2, "exact": False}],
@@ -39,14 +41,15 @@ class Fast(BA.Bus):
     POLL = .05
 
 
-def say(text, *, cid="", whatsapp=False):
+def say(text, *, cid="", notify=False):
     if BUSY["on"]:
         raise RuntimeError("conversa 409")
-    SAID.append((text, whatsapp))
+    SAID.append((text, notify))
     return {"id": "c"}
 
 
 BUSY = {"on": False}
+KIT.say, KIT.keep_awake = say, lambda: WAKES.append(1)
 
 
 def make(base=None):
@@ -55,7 +58,7 @@ def make(base=None):
         F.reset()
         SAID.clear()
         BUSY["on"] = False
-    return Fast(base, API.Api(base / "cache", F.api), say=say, wake=lambda: WAKES.append(1), log=lambda **k: LOG.append(k),
+    return Fast(base, API.Api(base / "cache", F.api), log=lambda **k: LOG.append(k),
                 search=lambda q: [dict(c) for c in SPOTS.get(q, [])], tiles=F.api)
 
 
@@ -197,7 +200,7 @@ n = len(WAKES)
 b.alert("100", "Praça Gama", 1, "Sul")
 ok("mantém a máquina acordada enquanto vigia", wait(lambda: len(WAKES) > n))
 new = make(b.base)
-new.watch()
+new.follow.resume()
 F.bus("A3", "100", 1, 2900)
 ok("reinício ou recarga: um aviso só, de um dono só", wait(lambda: len(SAID) == 3) and not time.sleep(.4) and len(SAID) == 3, SAID)
 F.down = {"gps"}
@@ -214,17 +217,19 @@ F.down = set()
 BUSY["on"] = True
 F.bus("A5", "100", 1, 1900)
 time.sleep(.3)
-ok("conversa ocupada: guarda o aviso", len(new.alert_list()) == 1)
+ok("conversa ocupada: guarda o aviso", [len(j["notices"]) for j in new.follow.store.read().values()] == [1])
 F.buses = []
 BUSY["on"] = False
 ok("e manda depois, mesmo que o ônibus já tenha passado", wait(lambda: len(SAID) == 4), SAID)
 new.alert("100", "Rua Beta", 5, "Sul")
-new.alerts.update(lambda d: [a.update(until=time.time() - 1) for a in d.values()])
+[new.follow.update(k, until=time.time() - 1) for k in new.follow.jobs()]
 ok("2 horas sem ônibus: diz que parou", wait(lambda: len(SAID) == 5) and "Parei de vigiar" in SAID[4][0], SAID)
 BUSY["on"] = True
 new.alert("100", "Rua Beta", 5, "Sul")
-new.alerts.update(lambda d: [a.update(until=time.time() - 700) for a in d.values()])
-ok("não prende a máquina para sempre se não consegue mandar", wait(lambda: not new.alert_list()))
+[new.follow.update(k, until=time.time() - 1) for k in new.follow.jobs()]
+wait(lambda: any(j.get("over") for j in new.follow.store.read().values()))
+new.follow.store.update(lambda d: [j.update(over=time.time() - 700) for j in d.values()])
+ok("não prende a máquina para sempre se não consegue mandar", wait(lambda: not new.follow.store.read()))
 n = len(WAKES)
 time.sleep(.3)
 ok("sem aviso ligado, para de acordar a máquina", len(WAKES) == n)

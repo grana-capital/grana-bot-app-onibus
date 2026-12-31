@@ -2,7 +2,6 @@
 import json
 import logging
 import os
-import sys
 from pathlib import Path
 
 from .bus_api import API, Api, BusError
@@ -12,7 +11,7 @@ import grana_kit
 logger = logging.getLogger(__name__)
 HERE = Path(__file__).parent
 DATA = Path(grana_kit.HOME) / "app-data" / "onibus"
-BUS = Bus(DATA, Api(DATA / "cache", os.environ.get("ONIBUS_API", API)), say=grana_kit.say, wake=grana_kit.keep_awake,
+BUS = Bus(DATA, Api(DATA / "cache", os.environ.get("ONIBUS_API", API)),
           tiles=os.environ.get("ONIBUS_TILES", TILES), log=lambda **k: logger.info("%s", json.dumps(k, ensure_ascii=False, default=str)))
 
 
@@ -51,7 +50,7 @@ _TOOLS = [
      lambda a: BUS.lines(a.get("text") or ""), "🔎"),
     ("bus_stops", "Pontos de uma linha, na ordem, por sentido.", _params(("line",), line="código da linha", to=_TO),
      lambda a: BUS.stops(a.get("line") or "", a.get("to") or ""), "📍"),
-    ("bus_alert", "Avisar na conversa e no WhatsApp quando o ônibus estiver a N minutos do ponto. Vale uma vez, por até 2 horas.",
+    ("bus_alert", "Avisar a pessoa quando o ônibus estiver a N minutos do ponto. Vale uma vez, por até 2 horas.",
      _params(("place", "minutes"), line="código da linha; vazio só com nome salvo", place=_PLACE, minutes="1 a 60", to=_TO),
      lambda a: BUS.alert(a.get("line") or "", a.get("place") or "", a.get("minutes") or "", a.get("to") or ""), "⏰"),
     ("bus_cancel_alert", "Desligar um aviso; sem alert_id, desliga todos.", _params(alert_id="o que bus_alert ou bus_status mostrou"),
@@ -70,5 +69,5 @@ def register(ctx):
     for name, desc, params, fn, emoji in _TOOLS:
         ctx.register_tool(name=name, toolset="onibus", schema={"name": name, "description": desc, "parameters": params},
                           handler=lambda args, _fn=fn, **kw: json.dumps(_safe(lambda: _fn(args or {})), ensure_ascii=False), emoji=emoji)
-    if "gateway" in " ".join(sys.argv[:2]):   # other processes load plugins too, and exit soon
-        BUS.watch()      # alerts that were on when the engine restarted or reloaded the plugin
+    if grana_kit.in_gateway():   # other processes load plugins too, and exit soon
+        BUS.follow.resume()      # alerts that were on when the engine restarted or reloaded the plugin
