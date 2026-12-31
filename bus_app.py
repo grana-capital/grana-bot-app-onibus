@@ -289,6 +289,11 @@ class Bus:
         return self.POLL
 
     # -- page -----------------------------------------------------------------------------------------
+    def leave_warning(self) -> str:
+        n = len(self.follow.jobs())
+        return "" if not n else "Há um aviso de ônibus ligado. Se você remover o app, ele não chega." if n == 1 else \
+            f"Há {n} avisos de ônibus ligados. Se você remover o app, eles não chegam."
+
     def summary(self) -> dict:
         return {"saved": [self._saved_arrivals(v) for v in sorted(self.saved.read().values(), key=lambda v: v["ts"])], "alerts": self.alert_list(),
                 "now": clock(time.time())}

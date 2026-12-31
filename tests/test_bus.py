@@ -236,6 +236,7 @@ ok("sem aviso ligado, para de acordar a máquina", len(WAKES) == n)
 BUSY["on"] = False
 for i in range(BA.MAX_ALERTS):
     new.alert("100", "Rua Beta", 5, "Sul")
+ok("remover com avisos ligados avisa", f"{BA.MAX_ALERTS} avisos" in new.leave_warning())
 ok("limite de avisos", err(lambda: new.alert("100", "Rua Beta", 5, "Sul")) == "too_many")
 new.cancel_alert()
 

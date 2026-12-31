@@ -24,6 +24,7 @@ def _safe(fn):
 
 
 SERVICES = {
+    "leave_warning": lambda p: {"text": BUS.leave_warning()},
     "summary": lambda p: _safe(BUS.summary),
     "map": lambda p: _safe(lambda: BUS.map(str(p.get("line") or ""), str(p.get("stop_id") or ""), str(p.get("to") or ""), p.get("width"))),
 }

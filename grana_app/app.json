@@ -23,5 +23,6 @@
  "services": [
   "summary",
   "map"
- ]
+ ],
+ "leave_warning": true
 }
