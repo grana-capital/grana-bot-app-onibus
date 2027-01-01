@@ -241,24 +241,12 @@ ok("limite de avisos", err(lambda: new.alert("100", "Rua Beta", 5, "Sul")) == "t
 new.cancel_alert()
 
 
-class Ctx:
-    rpc = {}
-    tools = {}
-
-    def register_tool(self, name, handler, **k):
-        self.tools[name] = handler
-
-    def register_skill(self, *a):
-        pass
-
-    def register_rpc(self, name, fn):
-        self.rpc[name] = fn
-
-
 print("6) ferramentas")
-P.register(Ctx())
-ok("oito ferramentas, e o estado traz as regras", len(Ctx.tools) == 8 and "ao vivo ou horário programado" in json.loads(Ctx.tools["bus_status"]({}, task_id="x"))["rules"])
-ok("erro vira resposta", json.loads(Ctx.tools["bus_arrivals"]({"line": "100", "place": "x"}))["error"]["code"] == "unreachable")
+import grana_kit  # noqa: E402
+
+HAVE = grana_kit.offline(P)
+ok("oito ferramentas, e o estado traz as regras", len(HAVE.tools) == 8 and "ao vivo ou horário programado" in json.loads(HAVE.tools["bus_status"]({}, task_id="x"))["rules"])
+ok("erro vira resposta", json.loads(HAVE.tools["bus_arrivals"]({"line": "100", "place": "x"}))["code"] == "unreachable")
 ok("a página lê o resumo vazio", P.app.services["summary"]()["saved"] == [])
 
 print(f"\n{PASSED} ok, {len(FAILED)} falhas", FAILED or "", flush=True)

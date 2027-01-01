@@ -68,7 +68,7 @@ class Maquina(BaseHTTPRequestHandler):
 
     def do_POST(self):
         d = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
-        fn = Ctx.rpc.get(d["nome"]) if d["app"] == "onibus" else None
+        fn = HAVE.services.get(d["nome"]) if d["app"] == "onibus" else None
         b = json.dumps(fn(d["params"], session_id=None) if fn else {}).encode()
         self.send_response(200 if fn else 404)
         self.send_header("Content-Length", str(len(b)))
@@ -106,22 +106,10 @@ def wait(cond, s=8):
     return False
 
 
-class Ctx:
-    rpc = {}
-    t = {}
+import grana_kit  # noqa: E402
 
-    def register_tool(self, name, handler, **k):
-        self.t[name] = handler
-
-    def register_skill(self, *a):
-        pass
-
-    def register_rpc(self, name, fn):
-        self.rpc[name] = fn
-
-
-P.register(Ctx())
-tool = lambda n, **a: json.loads(Ctx.t[n](a, task_id="x"))  # noqa: E731
+HAVE = grana_kit.offline(P)
+tool = lambda n, **a: json.loads(HAVE.tools[n](a, task_id="x"))  # noqa: E731
 page = lambda **p: R.pag_dados("pessoa", "app.onibus", "servico", p)  # noqa: E731
 msgs = lambda: [m["t"] for m in R.CONV[("pessoa", "conv1")]["msgs"] if m.get("t")]  # noqa: E731
 
@@ -133,7 +121,7 @@ v = d["dados"]["saved"][0]
 s, d = page(nome="map", line=v["line"], stop_id=v["stop_id"], to=v["to"])
 ok("a página lê o mapa", s == 200 and d["dados"]["tiles"] and d["dados"]["buses"], str(d)[:300])
 ok("a página só alcança o que é leitura", page(nome="card")[0] == 404)
-tool("bus_alert", place="casa", minutes="4", line="")
+tool("bus_alert", place="casa", minutes=4, line="")
 time.sleep(.3)
 ok("longe: nada na conversa", not msgs() and not WA)
 F.bus("A1", "100", 1, 1200)
